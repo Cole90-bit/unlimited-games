@@ -1,8 +1,32 @@
 const $ = (id) => document.getElementById(id);
+const views = document.querySelectorAll("main > [data-view]");
 let activeGame = null;
 let busy = false;
 let draft = null;
 let savedIdeaId = null;
+
+function showView(id) {
+  for (const view of views) view.hidden = view.id !== id;
+  $("resume-session").hidden = !activeGame || id === "active-game";
+  $("draft-link").hidden = !draft || Boolean(savedIdeaId);
+}
+
+function focusView(id) {
+  $(id).querySelector("h1").focus({ preventScroll: true });
+  window.scrollTo(0, 0);
+}
+
+for (const link of document.querySelectorAll("[data-page]")) {
+  link.addEventListener("click", (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const view = link.hash.slice(1);
+    $("site-menu").hidePopover();
+    $("message").textContent = "";
+    showView(view);
+    focusView(view);
+  });
+}
 
 async function api(path, data, method = "POST") {
   const response = await fetch(`/api${path}`, data === undefined && method === "POST" ? {} : {
@@ -29,14 +53,12 @@ async function perform(task, status = $("message")) {
 }
 
 function renderGame(game, focusTitle = false) {
-  const opening = activeGame?.id !== game.id || $("active-game").hidden;
+  const changedGame = activeGame?.id !== game.id;
+  const opening = changedGame || $("active-game").hidden;
   const selectedPlayer = $("player").value;
   activeGame = game;
-  $("review").hidden = true;
-  $("empty").hidden = true;
-  $("active-game").hidden = false;
-  if (opening) {
-    $("create-panel").open = false;
+  showView("active-game");
+  if (changedGame) {
     $("rules-panel").open = false;
     $("history-panel").open = false;
     $("action").value = "";
@@ -60,7 +82,7 @@ function renderGame(game, focusTitle = false) {
     return option;
   }));
   // Preserve the player's choice during updates to the same session.
-  if (!opening && game.players.includes(selectedPlayer)) $("player").value = selectedPlayer;
+  if (!changedGame && game.players.includes(selectedPlayer)) $("player").value = selectedPlayer;
 
   const latest = game.moves.at(-1);
   $("turn-number").textContent = (latest?.turn_number ?? 0) + 1;
@@ -82,10 +104,7 @@ function renderGame(game, focusTitle = false) {
   }));
   renderNotes(game.notes);
   localStorage.setItem("activeGameId", String(game.id));
-  if (opening && focusTitle) {
-    $("game-title").focus({ preventScroll: true });
-    $("game-title").scrollIntoView({ block: "nearest" });
-  }
+  if (opening && focusTitle) focusView("active-game");
 }
 
 function renderNotes(notes) {
@@ -154,17 +173,16 @@ async function loadGames() {
 const ideaFields = {premise: "Premise", objective: "Objective", setup: "Setup", turns: "Each turn", rules: "Rules & resolution", ending: "How it ends"};
 
 function renderIdea(idea, id = null) {
+  const opening = $("review").hidden;
   draft = idea;
   savedIdeaId = id;
-  $("empty").hidden = true;
-  $("active-game").hidden = true;
-  $("review").hidden = false;
+  showView("review");
   $("idea-title").textContent = idea.title;
   $("idea-controls").replaceChildren(...(id ? managementButtons("idea", {id, idea}) : []));
   $("review-status").textContent = id ? "SAVED GAME IDEA" : "2. REVIEW YOUR IDEA";
   $("idea-details").replaceChildren(...Object.entries(ideaFields).map(([key, label]) => {
     const section = document.createElement("div");
-    const heading = document.createElement("h3");
+    const heading = document.createElement("h2");
     heading.textContent = label;
     const text = document.createElement("p");
     text.className = "preserve";
@@ -174,6 +192,7 @@ function renderIdea(idea, id = null) {
   }));
   $("save-idea").hidden = Boolean(id);
   $("start-form").hidden = !id;
+  if (opening) focusView("review");
 }
 
 async function loadIdeas() {
@@ -212,9 +231,8 @@ function managementButtons(kind, item) {
         draft = null;
         savedIdeaId = null;
       }
-      $("review").hidden = true;
-      $("active-game").hidden = true;
-      $("empty").hidden = false;
+      showView("library-panel");
+      focusView("library-panel");
       await loadIdeas();
       await loadGames();
       $("message").textContent = kind === "idea" ? "Game idea deleted. Existing sessions are still available." : "Play session deleted.";
