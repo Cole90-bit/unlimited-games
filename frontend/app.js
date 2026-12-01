@@ -4,6 +4,8 @@ let activeGame = null;
 let busy = false;
 let draft = null;
 let savedIdeaId = null;
+let sceneGeneration = null;
+let sceneRequest = 0;
 
 function showView(id) {
   for (const view of views) view.hidden = view.id !== id;
@@ -25,6 +27,7 @@ for (const link of document.querySelectorAll("[data-page]")) {
     $("message").textContent = "";
     showView(view);
     focusView(view);
+    if (view === "active-game") refreshScene(activeGame.id);
   });
 }
 
@@ -52,6 +55,56 @@ async function perform(task, status = $("message")) {
   }
 }
 
+function showSceneHistory(gameId, scenes) {
+  if (!activeGame || activeGame.id !== gameId) return;
+  for (const scene of scenes) {
+    const url = `/api/games/${gameId}/scene-images/${scene.image_id}`;
+    if (scene.turn_number > 0) {
+      const image = document.querySelector(`#moves img[data-turn="${scene.turn_number}"]`);
+      if (image) { image.src = url; image.alt = scene.description; image.hidden = false; }
+    }
+  }
+  const current = scenes[scenes.length - 1];
+  if (current) {
+    $("scene-image").src = `/api/games/${gameId}/scene-images/${current.image_id}`;
+    $("scene-image").alt = current.description;
+    $("scene-image").hidden = false;
+  }
+}
+
+async function refreshScene(gameId) {
+  const requestId = ++sceneRequest;
+  const visible = () => activeGame?.id === gameId && !$("active-game").hidden && requestId === sceneRequest;
+  try {
+    if (sceneGeneration) await sceneGeneration.catch(() => {});
+    while (visible()) {
+      const existing = await api(`/games/${gameId}/scenes`);
+      if (!visible()) return;
+      showSceneHistory(gameId, existing.scenes);
+      const turns = new Set(existing.scenes.map((scene) => scene.turn_number));
+      if (Array.from({length: activeGame.moves.length + 1}, (_, n) => n).every((n) => turns.has(n))) {
+        $("scene-status").textContent = "";
+        $("scene-retry").hidden = true;
+        return;
+      }
+      $("scene-status").textContent = "Creating scene images...";
+      $("scene-retry").hidden = true;
+      const generation = api(`/games/${gameId}/scene`, {});
+      sceneGeneration = generation;
+      try { await generation; }
+      finally { if (sceneGeneration === generation) sceneGeneration = null; }
+    }
+  } catch (error) {
+    if (!visible()) return;
+    $("scene-status").textContent = error.message;
+    $("scene-retry").hidden = false;
+  }
+}
+
+$("scene-retry").addEventListener("click", () => {
+  if (activeGame) refreshScene(activeGame.id);
+});
+
 function renderGame(game, focusTitle = false) {
   const changedGame = activeGame?.id !== game.id;
   const opening = changedGame || $("active-game").hidden;
@@ -64,6 +117,10 @@ function renderGame(game, focusTitle = false) {
   activeGame = game;
   showView("active-game");
   if (changedGame) {
+    $("scene-image").hidden = true;
+    $("scene-image").removeAttribute("src");
+    $("scene-status").textContent = "";
+    $("scene-retry").hidden = true;
     $("rules-panel").open = false;
     $("history-panel").open = false;
     $("action").value = "";
@@ -92,9 +149,9 @@ function renderGame(game, focusTitle = false) {
   const latest = game.moves.at(-1);
   $("turn-number").textContent = (latest?.turn_number ?? 0) + 1;
   $("latest-label").hidden = !latest;
-  $("latest-label").textContent = latest ? `Latest move · Turn ${latest.turn_number}` : "";
-  $("latest-heading").textContent = latest?.player ?? "Ready to play";
-  $("latest-action").textContent = latest?.action ?? "Open the rules to get set up, then record the first move.";
+  $("latest-label").textContent = latest ? `Latest move · Turn ${latest.turn_number} · ${latest.player}` : "";
+  $("latest-heading").textContent = latest?.referee_response ? "What happened" : latest?.player ?? "Ready to play";
+  $("latest-action").textContent = latest?.referee_response || latest?.action || "Open the rules to get set up, then submit the first move.";
   $("move-count").textContent = game.moves.length;
   $("moves-empty").hidden = Boolean(latest);
   $("moves").replaceChildren(...game.moves.map((move) => {
@@ -105,10 +162,33 @@ function renderGame(game, focusTitle = false) {
     text.className = "preserve";
     text.textContent = move.action;
     item.append(heading, text);
+    const image = document.createElement("img");
+    image.className = "turn-scene";
+    image.dataset.turn = String(move.turn_number);
+    image.loading = "lazy";
+    image.hidden = true;
+    item.append(image);
+    if (move.referee_response) {
+      const response = document.createElement("p");
+      response.className = "preserve";
+      response.textContent = move.referee_response;
+      item.append(response);
+    }
+    if (move.referee_explanation) {
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      const ruling = document.createElement("p");
+      summary.textContent = "Referee ruling";
+      ruling.className = "preserve";
+      ruling.textContent = `${move.referee_explanation}\n${move.referee_state}`;
+      details.append(summary, ruling);
+      item.append(details);
+    }
     return item;
   }));
   renderNotes(game.notes);
   refreshGameStatus(game);
+  refreshScene(game.id);
   localStorage.setItem("activeGameId", String(game.id));
   if (opening && focusTitle) focusView("active-game");
 }
@@ -319,13 +399,24 @@ $("edit-form").addEventListener("submit", (event) => {
   });
 });
 
+function updateGenreFields() {
+  const mystery = $("genre").value === "Mystery";
+  $("mystery-fields").hidden = $("mystery-fields").disabled = !mystery;
+  $("prompt-fields").hidden = $("prompt-fields").disabled = mystery;
+}
+
+$("genre").addEventListener("change", updateGenreFields);
+updateGenreFields();
+
 $("create-form").addEventListener("submit", (event) => {
   event.preventDefault();
   perform(async () => {
     $("message").textContent = "Developing your game idea…";
-    const result = await api("/ideas/draft", {
-      prompt: $("prompt").value, genre: $("genre").value, complexity: $("complexity").value,
-    });
+    const genre = $("genre").value;
+    const setting = genre === "Mystery"
+      ? {timeframe: $("timeframe").value, location: $("location").value, details: $("details").value}
+      : {prompt: $("prompt").value};
+    const result = await api("/ideas/draft", {...setting, genre, complexity: $("complexity").value});
     renderIdea(result.idea);
     $("revision").value = "";
     $("message").textContent = "Review your idea below. Request changes or approve it when ready.";
@@ -365,11 +456,17 @@ $("move-form").addEventListener("submit", (event) => {
   event.preventDefault();
   perform(async () => {
     const action = $("action").value;
-    renderGame(await api(`/games/${activeGame.id}/moves`, {
+    $("move-status").textContent = "The referee is reviewing your move…";
+    const {game, ruling} = await api(`/games/${activeGame.id}/moves`, {
       player: $("player").value, action,
-    }));
+    });
+    if (!ruling.accepted) {
+      $("move-status").textContent = `Move rejected. ${ruling.response}\n${ruling.explanation}`;
+      return;
+    }
+    renderGame(game);
     if ($("action").value === action) $("action").value = "";
-    $("move-status").textContent = "Move recorded.";
+    $("move-status").textContent = "Move accepted.";
   }, $("move-status"));
 });
 

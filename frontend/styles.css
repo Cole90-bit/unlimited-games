@@ -19,6 +19,7 @@ a { color: #a7e2c7; }
 label { display: block; font-size: .9rem; margin: 14px 0 6px; }
 input, textarea, select { display: block; width: 100%; background: #101722; color: #e8edf5; border: 1px solid #435168; border-radius: 7px; padding: 10px; font: inherit; }
 textarea { resize: vertical; }
+#create-form fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 button { border: 0; border-radius: 7px; background: #a7e2c7; color: #15271e; padding: 11px 15px; font: inherit; cursor: pointer; margin-top: 14px; }
 button:disabled { opacity: .5; cursor: wait; }
 button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid #a7e2c7; outline-offset: 3px; }
@@ -102,6 +103,11 @@ dialog::backdrop { background: #0009; }
 .turn-stage .eyebrow { margin: 0 0 6px; text-transform: uppercase; }
 .turn-stage h2 { margin: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
 #latest-action { margin: 6px 0 0; max-height: 11rem; overflow: auto; color: #d3dfea; }
+#scene-image { display: block; width: 100%; max-height: 320px; object-fit: contain; border-radius: 8px; margin-bottom: 16px; }
+#scene-status { margin: 10px 0 0; }
+#scene-status:empty { margin: 0; }
+#scene-retry { align-self: start; margin-top: 8px; padding: 7px 10px; font-size: .8rem; }
+.turn-scene { display: block; max-width: 100%; max-height: 260px; height: auto; border-radius: 8px; margin: 8px 0; }
 #move-form { padding: 18px 22px; }
 #turn-heading { margin: 0; color: #a7e2c7; font-size: 1rem; }
 .play-status { margin: 8px 0 0; color: #ffc7a2; }
