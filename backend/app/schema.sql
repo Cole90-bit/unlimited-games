@@ -27,6 +27,26 @@ CREATE TABLE IF NOT EXISTS idea_instances (
     idea_id INTEGER NOT NULL REFERENCES ideas(id)
 );
 
+CREATE TABLE IF NOT EXISTS scenes (
+    game_id INTEGER PRIMARY KEY REFERENCES games(id),
+    description TEXT NOT NULL,
+    image_data TEXT NOT NULL,
+    turn_number INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS scene_images (
+    id INTEGER PRIMARY KEY,
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    description TEXT NOT NULL,
+    image_data TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS scene_turns (
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    turn_number INTEGER NOT NULL,
+    image_id INTEGER NOT NULL REFERENCES scene_images(id),
+    PRIMARY KEY (game_id, turn_number)
+);
+
 CREATE TABLE IF NOT EXISTS game_notes (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
