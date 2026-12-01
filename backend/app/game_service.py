@@ -22,6 +22,12 @@ def list_games():
     return [game_dict(row) for row in get_db().execute("SELECT * FROM games ORDER BY id DESC")]
 
 
+def list_notes(game_id):
+    return [dict(note) for note in get_db().execute(
+        "SELECT id, text FROM game_notes WHERE game_id = ? ORDER BY id DESC", (game_id,)
+    )]
+
+
 def get_game(game_id):
     row = get_db().execute("SELECT * FROM games WHERE id = ?", (game_id,)).fetchone()
     if row is None:
@@ -30,7 +36,32 @@ def get_game(game_id):
     game["moves"] = [dict(move) for move in get_db().execute(
         "SELECT * FROM moves WHERE game_id = ? ORDER BY turn_number", (game_id,)
     )]
+    game["notes"] = list_notes(game_id)
     return game
+
+
+def add_note(game_id, data):
+    text = require_text(data.get("text"), "Note", 500)
+    connection = get_db()
+    with connection:
+        cursor = connection.execute(
+            "INSERT INTO game_notes (game_id, text) SELECT id, ? FROM games WHERE id = ?",
+            (text, game_id),
+        )
+        if cursor.rowcount == 0:
+            raise NotFound("Game not found.")
+        return list_notes(game_id)
+
+
+def delete_note(game_id, note_id):
+    connection = get_db()
+    with connection:
+        cursor = connection.execute(
+            "DELETE FROM game_notes WHERE game_id = ? AND id = ?", (game_id, note_id)
+        )
+        if cursor.rowcount == 0:
+            raise NotFound("Note not found in this session.")
+        return list_notes(game_id)
 
 
 def validate_players(players):

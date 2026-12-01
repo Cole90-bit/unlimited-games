@@ -26,3 +26,11 @@ CREATE TABLE IF NOT EXISTS idea_instances (
     game_id INTEGER PRIMARY KEY REFERENCES games(id),
     idea_id INTEGER NOT NULL REFERENCES ideas(id)
 );
+
+CREATE TABLE IF NOT EXISTS game_notes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_id INTEGER NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+    text TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS game_notes_by_game ON game_notes(game_id, id);
