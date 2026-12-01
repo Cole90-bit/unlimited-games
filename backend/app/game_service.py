@@ -1,7 +1,9 @@
 """Database operations. Game-specific rule enforcement can be added here."""
+import hashlib
 import json
+import os
 
-from werkzeug.exceptions import BadRequest, NotFound
+from werkzeug.exceptions import BadGateway, BadRequest, Conflict, NotFound, ServiceUnavailable
 
 from .db import get_db
 
@@ -104,6 +106,57 @@ def record_move(game_id, data):
             (game_id, turn, player, action),
         )
     return get_game(game_id)
+
+
+def status_setup_hash(game):
+    setup = [game["created_at"], game["title"], game["rules"], game["players"]]
+    return hashlib.sha256(json.dumps(setup).encode()).hexdigest()
+
+
+def refresh_game_status(game_id):
+    from .ai_client import track_game_status
+
+    game = get_game(game_id)
+    setup_hash = status_setup_hash(game)
+    turn = len(game["moves"])
+    connection = get_db()
+    saved = connection.execute(
+        "SELECT turn_number, items_json FROM game_status WHERE game_id = ? AND setup_hash = ?",
+        (game_id, setup_hash),
+    ).fetchone()
+    through_turn = saved["turn_number"] if saved else None
+    if through_turn is not None and through_turn > turn:
+        raise Conflict("The game advanced while status was loading. Refresh to see its latest status.")
+    report = {"items": json.loads(saved["items_json"]) if saved else [],
+              "through_turn": through_turn, "current": through_turn == turn}
+    if report["current"] or not os.environ.get("OPENAI_API_KEY"):
+        return report
+
+    context = {"title": game["title"], "rules": game["rules"], "players": game["players"],
+               "previous_status": report["items"], "previous_turn": through_turn,
+               "current_turn": turn, "new_moves": game["moves"][through_turn or 0:]}
+    try:
+        items = track_game_status(context)
+    except (BadGateway, ServiceUnavailable):
+        if not saved:
+            raise
+        return report
+
+    with connection:
+        # Moves can still be recorded while the AI is working. Never save a report for a stale turn.
+        connection.execute("BEGIN IMMEDIATE")
+        current = get_game(game_id)
+        if status_setup_hash(current) != setup_hash or len(current["moves"]) != turn:
+            raise Conflict("The game changed while its status was updating. Refresh to try again.")
+        connection.execute(
+            """INSERT INTO game_status (game_id, setup_hash, turn_number, items_json) VALUES (?, ?, ?, ?)
+               ON CONFLICT(game_id) DO UPDATE SET setup_hash = excluded.setup_hash,
+                   turn_number = excluded.turn_number, items_json = excluded.items_json
+               WHERE game_status.setup_hash != excluded.setup_hash OR game_status.turn_number < excluded.turn_number""",
+            (game_id, setup_hash, turn, json.dumps(items)),
+        )
+        persisted = connection.execute("SELECT items_json FROM game_status WHERE game_id = ?", (game_id,)).fetchone()
+    return {"items": json.loads(persisted["items_json"]), "through_turn": turn, "current": True}
 
 
 def validate_idea(data):

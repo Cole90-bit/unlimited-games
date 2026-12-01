@@ -34,3 +34,10 @@ CREATE TABLE IF NOT EXISTS game_notes (
 );
 
 CREATE INDEX IF NOT EXISTS game_notes_by_game ON game_notes(game_id, id);
+
+CREATE TABLE IF NOT EXISTS game_status (
+    game_id INTEGER PRIMARY KEY REFERENCES games(id) ON DELETE CASCADE,
+    setup_hash TEXT NOT NULL,
+    turn_number INTEGER NOT NULL,
+    items_json TEXT NOT NULL
+);

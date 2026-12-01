@@ -39,6 +39,10 @@ def get_game(game_id):
 def move(game_id):
     return jsonify(game_service.record_move(game_id, body())), 201
 
+@api.post("/games/<int:game_id>/status")
+def game_status(game_id):
+    return jsonify(game_service.refresh_game_status(game_id))
+
 
 @api.post("/games/<int:game_id>/notes")
 def add_note(game_id):
