@@ -15,57 +15,139 @@ async function api(path, data, method = "POST") {
   return result;
 }
 
-async function perform(task) {
+async function perform(task, status = $("message")) {
   if (busy) return;
   busy = true;
-  $("message").textContent = "";
+  status.textContent = "";
   document.querySelectorAll("button").forEach((button) => { button.disabled = true; });
   try { await task(); }
-  catch (error) { $("message").textContent = error.message; }
+  catch (error) { status.textContent = error.message; }
   finally {
     busy = false;
     document.querySelectorAll("button").forEach((button) => { button.disabled = false; });
   }
 }
 
-function renderGame(game) {
+function renderGame(game, focusTitle = false) {
+  const opening = activeGame?.id !== game.id || $("active-game").hidden;
+  const selectedPlayer = $("player").value;
   activeGame = game;
   $("review").hidden = true;
   $("empty").hidden = true;
   $("active-game").hidden = false;
+  if (opening) {
+    $("create-panel").open = false;
+    $("rules-panel").open = false;
+    $("history-panel").open = false;
+    $("action").value = "";
+    $("note-text").value = "";
+    $("move-status").textContent = "";
+    $("note-status").textContent = "";
+  }
+  $("session-label").textContent = `Session #${game.id}`;
   $("game-title").textContent = game.title;
   $("game-controls").replaceChildren(...managementButtons("game", game));
   $("game-rules").textContent = game.rules;
+  $("player-roster").replaceChildren(...game.players.map((name) => {
+    const player = document.createElement("li");
+    player.textContent = name;
+    return player;
+  }));
   $("player").replaceChildren(...game.players.map((name) => {
     const option = document.createElement("option");
     option.value = name;
     option.textContent = name;
     return option;
   }));
+  // Preserve the player's choice during updates to the same session.
+  if (!opening && game.players.includes(selectedPlayer)) $("player").value = selectedPlayer;
+
+  const latest = game.moves.at(-1);
+  $("turn-number").textContent = (latest?.turn_number ?? 0) + 1;
+  $("latest-label").hidden = !latest;
+  $("latest-label").textContent = latest ? `Latest move · Turn ${latest.turn_number}` : "";
+  $("latest-heading").textContent = latest?.player ?? "Ready to play";
+  $("latest-action").textContent = latest?.action ?? "Open the rules to get set up, then record the first move.";
+  $("move-count").textContent = game.moves.length;
+  $("moves-empty").hidden = Boolean(latest);
   $("moves").replaceChildren(...game.moves.map((move) => {
     const item = document.createElement("li");
     const heading = document.createElement("strong");
-    heading.textContent = move.player;
+    heading.textContent = `Turn ${move.turn_number} · ${move.player}`;
     const text = document.createElement("p");
     text.className = "preserve";
     text.textContent = move.action;
     item.append(heading, text);
     return item;
   }));
-  // The player remains manually selectable; this starter imposes no turn rules.
+  renderNotes(game.notes);
   localStorage.setItem("activeGameId", String(game.id));
+  if (opening && focusTitle) {
+    $("game-title").focus({ preventScroll: true });
+    $("game-title").scrollIntoView({ block: "nearest" });
+  }
 }
+
+function renderNotes(notes) {
+  $("notes-empty").hidden = Boolean(notes.length);
+  $("game-notes").replaceChildren(...notes.map((note) => {
+    const item = document.createElement("li");
+    const text = document.createElement("p");
+    text.id = `journal-note-${note.id}`;
+    text.className = "preserve";
+    text.textContent = note.text;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "Remove";
+    remove.setAttribute("aria-describedby", text.id);
+    remove.disabled = busy;
+    remove.addEventListener("click", () => perform(async () => {
+      const result = await api(`/games/${activeGame.id}/notes/${note.id}`, undefined, "DELETE");
+      activeGame.notes = result.notes;
+      renderNotes(result.notes);
+      $("note-text").focus({ preventScroll: true });
+      $("note-status").textContent = "Note removed.";
+    }, $("note-status")));
+    item.append(text, remove);
+    return item;
+  }));
+}
+
+function filterLibrary(id, missing, noMatch) {
+  const query = $("library-search").value.trim().toLowerCase();
+  const buttons = Array.from($(id).querySelectorAll("button"));
+  for (const button of buttons) {
+    button.hidden = !button.dataset.title.toLowerCase().includes(query);
+  }
+  const status = $(`${id}-status`);
+  status.textContent = !buttons.length ? missing : buttons.every((button) => button.hidden) ? noMatch : "";
+  status.hidden = !status.textContent;
+}
+
+function filterGames() {
+  filterLibrary("games", "No play sessions yet.", "No play sessions match your search.");
+}
+
+function filterIdeas() {
+  filterLibrary("ideas", "No saved ideas yet.", "No saved ideas match your search.");
+}
+
+$("library-search").addEventListener("input", () => {
+  filterIdeas();
+  filterGames();
+});
 
 async function loadGames() {
   const result = await api("/games");
   $("games").replaceChildren(...result.games.map((game) => {
     const button = document.createElement("button");
     button.textContent = `${game.title} · Session #${game.id}`;
+    button.dataset.title = game.title;
     button.disabled = busy;
-    button.addEventListener("click", () => perform(async () => renderGame(await api(`/games/${game.id}`))));
+    button.addEventListener("click", () => perform(async () => renderGame(await api(`/games/${game.id}`), true)));
     return button;
   }));
-  if (!result.games.length) $("games").textContent = "No saved games yet.";
+  filterGames();
   return result.games;
 }
 
@@ -99,11 +181,12 @@ async function loadIdeas() {
   $("ideas").replaceChildren(...result.ideas.map((saved) => {
     const button = document.createElement("button");
     button.textContent = saved.idea.title;
+    button.dataset.title = saved.idea.title;
     button.disabled = busy;
     button.addEventListener("click", () => renderIdea(saved.idea, saved.id));
     return button;
   }));
-  if (!result.ideas.length) $("ideas").textContent = "No saved ideas yet.";
+  filterIdeas();
 }
 
 let editing = null;
@@ -118,7 +201,7 @@ function managementButtons(kind, item) {
   remove.addEventListener("click", () => {
     const warning = kind === "idea"
       ? "Delete this saved game idea? Existing play sessions will be kept."
-      : "Delete this play session and its entire move history? This cannot be undone.";
+      : "Delete this play session, including its move history and journal? This cannot be undone.";
     if (!window.confirm(warning)) return;
     perform(async () => {
       await api(`/${kind === "idea" ? "ideas" : "games"}/${item.id}`, undefined, "DELETE");
@@ -225,7 +308,7 @@ $("start-form").addEventListener("submit", (event) => {
     const game = await api(`/ideas/${savedIdeaId}/instances`, {
       players: $("players").value.split("\n").map((name) => name.trim()).filter(Boolean),
     });
-    renderGame(game);
+    renderGame(game, true);
     await loadGames();
   });
 });
@@ -233,13 +316,26 @@ $("start-form").addEventListener("submit", (event) => {
 $("move-form").addEventListener("submit", (event) => {
   event.preventDefault();
   perform(async () => {
-    const player = $("player").value;
+    const action = $("action").value;
     renderGame(await api(`/games/${activeGame.id}/moves`, {
-      player, action: $("action").value,
+      player: $("player").value, action,
     }));
-    $("player").value = player;
-    $("action").value = "";
-  });
+    if ($("action").value === action) $("action").value = "";
+    $("move-status").textContent = "Move recorded.";
+  }, $("move-status"));
+});
+
+$("note-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  perform(async () => {
+    const input = $("note-text");
+    const text = input.value;
+    const result = await api(`/games/${activeGame.id}/notes`, { text });
+    activeGame.notes = result.notes;
+    renderNotes(result.notes);
+    if (input.value === text) input.value = "";
+    $("note-status").textContent = "Note added.";
+  }, $("note-status"));
 });
 
 perform(async () => {

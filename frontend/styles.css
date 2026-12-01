@@ -29,3 +29,72 @@ button.danger { background: #efb3ad; color: #401b19; }
 dialog { width: min(680px, 94vw); max-height: 90vh; overflow-y: auto; background: #19212e; color: #e8edf5; border: 1px solid #435168; border-radius: 14px; padding: 24px; }
 dialog::backdrop { background: #0009; }
 #edit-error { color: #ffc7a2; }
+
+.create-panel summary { font-size: 1rem; font-weight: 700; }
+.library h2 { margin-bottom: 10px; font-size: 1.2rem; }
+.library h3 { margin: 20px 0 8px; font-size: .9rem; }
+.library .note { margin: 8px 0 0; }
+#games button, #ideas button { margin: 0 0 6px; padding: 8px 10px; font-size: .88rem; }
+#games button:hover, #ideas button:hover { background: #354660; }
+#message:empty { min-height: 0; margin: 0; }
+
+body:has(#active-game:not([hidden])) { max-width: 1340px; }
+main:has(#active-game:not([hidden])) { grid-template-columns: 250px minmax(0, 1fr); }
+.table:has(#active-game:not([hidden])) { background: none; border: 0; padding: 0; }
+.session-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; margin-bottom: 18px; }
+.session-header > div:first-child { min-width: 0; }
+.session-header h2 { margin: 4px 0 12px; font-size: clamp(1.6rem, 3vw, 2.4rem); letter-spacing: -.035em; overflow-wrap: anywhere; }
+.session-header .eyebrow { margin: 0; text-transform: uppercase; }
+#player-roster { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 0; list-style: none; }
+#player-roster li { padding: 3px 10px; border: 1px solid #394c60; border-radius: 999px; color: #cedeef; background: #192536; font-size: .8rem; }
+#game-controls { display: flex; gap: 6px; flex: none; }
+#game-controls button { margin: 0; padding: 7px 10px; background: transparent; color: #ced9e9; border: 1px solid #435168; font-size: .8rem; }
+#game-controls .danger { color: #efb3ad; }
+#game-controls button:hover { background: #293549; }
+
+.play-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); align-items: start; gap: 16px; }
+.turn-panel { padding: 0; margin-bottom: 12px; overflow: hidden; }
+.turn-stage {
+  display: flex;
+  flex-direction: column;
+  justify-content: end;
+  min-height: 170px;
+  padding: 22px;
+  border-bottom: 1px solid #354b5b;
+  background: radial-gradient(ellipse at top right, #294c54, transparent 75%), linear-gradient(140deg, #1d3440, #162633);
+}
+.turn-stage .eyebrow { margin: 0 0 6px; text-transform: uppercase; }
+.turn-stage h3 { margin: 0; font-size: 1.4rem; overflow-wrap: anywhere; }
+#latest-action { margin: 6px 0 0; max-height: 11rem; overflow: auto; color: #d3dfea; }
+#move-form { padding: 18px 22px; }
+#turn-heading { margin: 0; color: #a7e2c7; font-size: 1rem; }
+.play-status { margin: 8px 0 0; color: #ffc7a2; }
+.play-status:empty { margin: 0; }
+.session-reference details { background: #19212e; border: 1px solid #303b4c; border-radius: 9px; padding: 10px 14px; margin-top: 8px; }
+.session-reference summary { color: #d6e0ee; font-size: .9rem; font-weight: 600; }
+#move-count { margin-left: 5px; color: #aab6c9; font-weight: 400; }
+#moves { list-style: none; margin: 0; padding: 0; }
+#moves li:last-child { border-bottom: 0; }
+#moves strong { color: #a7e2c7; font-size: .85rem; }
+
+.journal { padding: 18px; margin: 0; border-color: #465170; background: #1d2434; }
+.journal h3 { margin: 0; font-size: 1.15rem; }
+.journal form > button { margin-top: 8px; padding: 7px 11px; font-size: .85rem; background: #c9d1f8; color: #232941; }
+#notes-empty { margin: 12px 0 0; }
+#game-notes { display: grid; gap: 8px; list-style: none; padding: 0; margin: 12px 0 0; }
+#game-notes:empty { margin: 0; }
+#game-notes li { background: #252e43; border: 1px solid #3c4861; border-left: 3px solid #a2afe2; border-radius: 6px; padding: 8px 10px; }
+#game-notes p { color: #e6eafa; font-size: .9rem; }
+#game-notes button { margin: 2px 0 0; padding: 3px 5px; background: transparent; color: #c9d1e2; font-size: .75rem; text-decoration: underline; }
+
+@media (max-width: 900px) {
+  main:has(#active-game:not([hidden])) { grid-template-columns: 220px minmax(0, 1fr); gap: 16px; }
+  .play-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 760px) {
+  main:has(#active-game:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .table:has(#active-game:not([hidden])) { grid-row: 1; min-height: 0; margin-bottom: 0; }
+  .session-header { flex-wrap: wrap; }
+  .turn-stage { min-height: 145px; }
+}

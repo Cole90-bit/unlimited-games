@@ -13,16 +13,24 @@
   <p id="message" role="status" aria-live="polite"></p>
   <main>
     <aside>
-      <section><h2>1. Imagine a game</h2>
+      <section class="create-panel"><details id="create-panel" open>
+        <summary>New game idea</summary>
         <form id="create-form">
           <label for="genre">Genre (optional)</label><select id="genre"><option value="">Surprise me</option><option>Adventure</option><option>Mystery</option><option>Strategy</option><option>Fantasy</option><option>Science fiction</option></select>
           <label for="complexity">Complexity</label><select id="complexity"><option>Simple</option><option>Moderate</option><option>Detailed</option></select>
           <label for="prompt">Your game idea</label><textarea id="prompt" rows="5" maxlength="5000" placeholder="Explore a drifting space station where every room changes gravity…" required></textarea>
           <button type="submit">Generate game idea</button>
         </form>
+      </details></section>
+      <section class="library" aria-labelledby="library-heading">
+        <h2 id="library-heading">Library</h2>
+        <label for="library-search">Search saved ideas and sessions</label>
+        <input id="library-search" type="search" placeholder="Filter by title" autocomplete="off">
+        <h3>Saved ideas</h3>
+        <div id="ideas"></div><p id="ideas-status" class="note" role="status" hidden></p>
+        <h3>Play sessions</h3>
+        <div id="games"></div><p id="games-status" class="note" role="status" hidden></p>
       </section>
-      <section><h2>Saved ideas</h2><div id="ideas"></div></section>
-      <section><h2>Play sessions</h2><div id="games"></div></section>
     </aside>
     <section class="table">
       <article id="review" hidden>
@@ -41,17 +49,54 @@
         </form>
       </article>
       <div id="empty"><h2>Every game starts with an idea.</h2><p>Describe an idea, refine it with AI, then save it and start playing.</p></div>
-      <article id="active-game" hidden>
-        <span class="eyebrow">GAME IN PROGRESS</span><h2 id="game-title"></h2><div id="game-controls"></div>
-        <details open><summary>Rules</summary><p id="game-rules" class="preserve"></p></details>
-        <h3>Move history</h3><ol id="moves"></ol>
-        <form id="move-form">
-          <label for="player">Player</label><select id="player"></select>
-          <label for="action">Move</label><textarea id="action" rows="3" maxlength="5000" placeholder="What happens this turn?" required></textarea>
-          <button type="submit">Record move</button>
-        </form>
-        <p class="note">Pass the screen between players and follow the saved rules. Moves are recorded as written; players resolve outcomes manually.</p>
-      </article>
+      <div id="active-game" hidden>
+        <header class="session-header">
+          <div>
+            <p id="session-label" class="eyebrow"></p>
+            <h2 id="game-title" tabindex="-1"></h2>
+            <ul id="player-roster" aria-label="Players" role="list"></ul>
+          </div>
+          <div id="game-controls"></div>
+        </header>
+        <div class="play-grid">
+          <div class="play-lane">
+            <section class="turn-panel" aria-labelledby="turn-heading">
+              <div class="turn-stage">
+                <p class="eyebrow" id="latest-label" hidden></p>
+                <h3 id="latest-heading">Ready to play</h3>
+                <p id="latest-action" class="preserve">Open the rules to get set up, then record the first move.</p>
+              </div>
+              <form id="move-form">
+                <h3 id="turn-heading">Turn <span id="turn-number">1</span></h3>
+                <label for="player">Player taking this turn</label><select id="player"></select>
+                <label for="action">Move</label>
+                <textarea id="action" rows="2" maxlength="5000" placeholder="What does this player do?" required></textarea>
+                <button type="submit">Record move</button>
+                <p id="move-status" class="note play-status" role="status"></p>
+              </form>
+            </section>
+            <div class="session-reference">
+              <details id="rules-panel"><summary>Game rules</summary><p id="game-rules" class="preserve"></p></details>
+              <details id="history-panel">
+                <summary>Move history <span id="move-count"></span></summary>
+                <p id="moves-empty" class="note">No moves recorded yet.</p>
+                <ol id="moves"></ol>
+              </details>
+            </div>
+          </div>
+          <section class="journal" aria-labelledby="journal-heading">
+            <h3 id="journal-heading">Journal</h3>
+            <form id="note-form">
+              <label for="note-text">Clue or note</label>
+              <textarea id="note-text" rows="2" maxlength="500" placeholder="The caretaker’s key fits the study door…" required></textarea>
+              <button type="submit">Add note</button>
+            </form>
+            <p id="note-status" class="note play-status" role="status"></p>
+            <p id="notes-empty" class="note">Save clues, items, or details your group wants to remember.</p>
+            <ul id="game-notes" role="list"></ul>
+          </section>
+        </div>
+      </div>
     </section>
   </main>
   <dialog id="edit-dialog">
