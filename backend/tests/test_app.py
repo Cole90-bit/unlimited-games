@@ -1,3 +1,4 @@
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -58,6 +59,43 @@ class AppTest(unittest.TestCase):
         self.assertEqual(self.client.get(f"/api/games/{game['id']}").json["moves"], [])
         valid = self.client.post(url, json={"player": "Ada", "action": "Move"})
         self.assertEqual(valid.json["moves"][0]["turn_number"], 1)
+
+    def test_journal_persists_and_stays_with_its_session(self):
+        first = f"/api/games/{self.create_game()['id']}"
+        second = f"/api/games/{self.create_game()['id']}"
+        self.assertEqual(self.client.get(first).json["notes"], [])
+        for invalid in [" ", "x" * 501]:
+            self.assertEqual(self.client.post(first + "/notes", json={"text": invalid}).status_code, 400)
+        self.assertEqual(self.client.post("/api/games/999/notes", json={"text": "Clue"}).status_code, 404)
+
+        created = self.client.post(first + "/notes", json={"text": "  A key under the rug.  "})
+        self.assertEqual(created.status_code, 201)
+        note, = created.json["notes"]
+        self.assertEqual(note["text"], "A key under the rug.")
+        newer = self.client.post(first + "/notes", json={"text": "The back door was unlocked."})
+        self.assertEqual(newer.json["notes"][1], note)
+
+        restarted = create_app(self.path).test_client()
+        self.assertEqual(restarted.get(first).json["notes"], newer.json["notes"])
+        self.assertEqual(restarted.get(second).json["notes"], [])
+        self.assertEqual(restarted.delete(f"{second}/notes/{note['id']}").status_code, 404)
+        removed = restarted.delete(f"{first}/notes/{note['id']}")
+        self.assertEqual(removed.json["notes"], newer.json["notes"][:1])
+        self.assertEqual(restarted.delete(first).status_code, 200)
+        with sqlite3.connect(self.path) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM game_notes").fetchone()[0], 0)
+
+    def test_existing_database_gets_a_journal_without_losing_moves(self):
+        url = f"/api/games/{self.create_game()['id']}"
+        self.client.post(url + "/moves", json={"player": "Ada", "action": "Open the door"})
+        # Simulate a database from before the journal table existed.
+        with sqlite3.connect(self.path) as connection:
+            connection.execute("DROP TABLE game_notes")
+        upgraded = create_app(self.path).test_client()
+        game = upgraded.get(url).json
+        self.assertEqual(game["moves"][0]["action"], "Open the door")
+        self.assertEqual(game["notes"], [])
+        self.assertEqual(upgraded.post(url + "/notes", json={"text": "A broken lock"}).status_code, 201)
 
     def test_validation_and_missing_game(self):
         for payload in [[], {}, {"title": "X", "rules": "Y", "players": ["Ada", " Ada "]}]:
