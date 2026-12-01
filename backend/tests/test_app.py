@@ -5,6 +5,8 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 import json
 
+from werkzeug.exceptions import BadGateway
+
 from app.ai_client import FIELDS
 
 from app import create_app
@@ -96,6 +98,79 @@ class AppTest(unittest.TestCase):
         self.assertEqual(game["moves"][0]["action"], "Open the door")
         self.assertEqual(game["notes"], [])
         self.assertEqual(upgraded.post(url + "/notes", json={"text": "A broken lock"}).status_code, 201)
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
+    @patch("app.ai_client.track_game_status")
+    def test_status_starts_cached_updates_after_moves_and_survives_failure(self, track):
+        game = self.create_game()
+        url = f"/api/games/{game['id']}"
+        starting = [{"label": "Turns left", "value": "5"}]
+        track.return_value = starting
+        result = self.client.post(url + "/status")
+        self.assertEqual(result.json, {"items": starting, "through_turn": 0, "current": True})
+        self.assertEqual(track.call_args.args[0]["new_moves"], [])
+        self.client.post(url + "/notes", json={"text": "Private player notes"})
+        restarted = create_app(self.path).test_client()
+        self.assertEqual(restarted.post(url + "/status").json, result.json)
+        self.assertEqual(track.call_count, 1)
+
+        move = {"player": "Ada", "action": "Open the door"}
+        restarted.post(url + "/moves", json=move)
+        track.side_effect = BadGateway()
+        self.assertEqual(restarted.post(url + "/status").json,
+                         {"items": starting, "through_turn": 0, "current": False})
+        context = track.call_args.args[0]
+        self.assertNotIn("notes", context)
+        self.assertEqual(context["previous_status"], starting)
+        self.assertEqual(context["previous_turn"], 0)
+        self.assertEqual([move["action"] for move in context["new_moves"]], ["Open the door"])
+
+        track.side_effect = None
+        track.return_value = [{"label": "Turns left", "value": "4"}]
+        self.assertEqual(restarted.post(url + "/status").json,
+                         {"items": track.return_value, "through_turn": 1, "current": True})
+        self.assertEqual(restarted.delete(url).status_code, 200)
+        with sqlite3.connect(self.path) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM game_status").fetchone()[0], 0)
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
+    @patch("app.ai_client.urlopen")
+    def test_status_provider_accepts_empty_and_rejects_unsupported_quotes(self, urlopen):
+        rules = "The investigation lasts five turns."
+        game = self.client.post("/api/games", json={"title": "Mystery", "rules": rules, "players": ["Ada"]}).json
+        url = f"/api/games/{game['id']}"
+        response = MagicMock()
+        urlopen.return_value.__enter__.return_value = response
+
+        def provider_returns(items):
+            response.read.return_value = json.dumps({"choices": [{"finish_reason": "stop", "message": {
+                "content": json.dumps({"items": items}),
+            }}]})
+
+        provider_returns([{"label": "Health", "value": "100", "rule": "Start with 100 health."}])
+        self.assertEqual(self.client.post(url + "/status").status_code, 502)
+        provider_returns([{"label": "Turns left", "value": "5", "rule": rules}])
+        self.assertEqual(self.client.post(url + "/status").json["items"], [{"label": "Turns left", "value": "5"}])
+
+        self.client.put(url, json={"title": game["title"], "rules": "Take turns.", "players": ["Ada"]})
+        provider_returns([])
+        self.assertEqual(self.client.post(url + "/status").json,
+                         {"items": [], "through_turn": 0, "current": True})
+
+    @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
+    @patch("app.ai_client.track_game_status")
+    def test_status_does_not_save_report_after_game_advances(self, track):
+        url = f"/api/games/{self.create_game()['id']}"
+
+        def make_move(_context):
+            separate_app = create_app(self.path).test_client()
+            self.assertEqual(separate_app.post(url + "/moves", json={"player": "Ada", "action": "Move"}).status_code, 201)
+            return [{"label": "Turns left", "value": "2"}]
+
+        track.side_effect = make_move
+        self.assertEqual(self.client.post(url + "/status").status_code, 409)
+        with sqlite3.connect(self.path) as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM game_status").fetchone()[0], 0)
 
     def test_validation_and_missing_game(self):
         for payload in [[], {}, {"title": "X", "rules": "Y", "players": ["Ada", " Ada "]}]:
