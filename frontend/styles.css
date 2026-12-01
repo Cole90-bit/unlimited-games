@@ -75,6 +75,20 @@ dialog::backdrop { background: #0009; }
 #game-controls button:hover { background: #293549; }
 
 .play-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(220px, 1fr); align-items: start; gap: 16px; }
+.play-grid:has(#game-status:not([hidden])) {
+  grid-template-areas: "play status" "play journal";
+  grid-template-rows: auto 1fr;
+}
+.play-grid:has(#game-status:not([hidden])) .play-lane { grid-area: play; }
+.play-grid:has(#game-status:not([hidden])) .journal { grid-area: journal; }
+#game-status { grid-area: status; padding: 14px 18px; margin: 0; }
+#game-status h2 { margin: 0 0 6px; font-size: 1rem; }
+#game-status dl { margin: 0; }
+#game-status dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, auto); gap: 12px; padding: 5px 0; overflow-wrap: anywhere; }
+#game-status dl > div + div { border-top: 1px solid #303b4c; }
+#game-status dt { color: #b6c3d4; }
+#game-status dd { margin: 0; text-align: right; font-weight: 650; }
+#game-status-progress { margin: 5px 0 0; }
 .turn-panel { padding: 0; margin-bottom: 12px; overflow: hidden; }
 .turn-stage {
   display: flex;
@@ -112,6 +126,7 @@ dialog::backdrop { background: #0009; }
 @media (max-width: 700px) {
   :root { --page-gutter: 16px; }
   .play-grid, .library-lists { grid-template-columns: minmax(0, 1fr); }
+  .play-grid:has(#game-status:not([hidden])) { grid-template-areas: "status" "play" "journal"; grid-template-rows: auto; }
   .session-header { flex-wrap: wrap; }
   .turn-stage { min-height: 145px; }
 }

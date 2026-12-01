@@ -56,6 +56,11 @@ function renderGame(game, focusTitle = false) {
   const changedGame = activeGame?.id !== game.id;
   const opening = changedGame || $("active-game").hidden;
   const selectedPlayer = $("player").value;
+  if (changedGame || activeGame.title !== game.title || activeGame.rules !== game.rules
+      || JSON.stringify(activeGame.players) !== JSON.stringify(game.players)) {
+    $("game-status").hidden = true;
+    $("game-status-items").replaceChildren();
+  }
   activeGame = game;
   showView("active-game");
   if (changedGame) {
@@ -103,8 +108,33 @@ function renderGame(game, focusTitle = false) {
     return item;
   }));
   renderNotes(game.notes);
+  refreshGameStatus(game);
   localStorage.setItem("activeGameId", String(game.id));
   if (opening && focusTitle) focusView("active-game");
+}
+
+async function refreshGameStatus(game) {
+  const progress = $("game-status-progress");
+  progress.textContent = "Updating…";
+  progress.hidden = $("game-status").hidden;
+  try {
+    const status = await api(`/games/${game.id}/status`, {});
+    if (activeGame !== game) return;
+    $("game-status-items").replaceChildren(...status.items.map(({label, value}) => {
+      const row = document.createElement("div");
+      const name = document.createElement("dt");
+      const amount = document.createElement("dd");
+      name.textContent = label;
+      amount.textContent = value;
+      row.append(name, amount);
+      return row;
+    }));
+    $("game-status").hidden = !status.items.length;
+    progress.hidden = status.current || !status.items.length;
+    progress.textContent = status.through_turn ? `Last updated after turn ${status.through_turn}.` : "Showing starting values.";
+  } catch {
+    if (activeGame === game) progress.textContent = "Status could not update.";
+  }
 }
 
 function renderNotes(notes) {
